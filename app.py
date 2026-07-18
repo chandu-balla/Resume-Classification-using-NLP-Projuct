@@ -7,7 +7,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
-# Safely handle document parser imports
+# Safely handle document parser imports to prevent server-side crashes
 try:
     import pdfplumber
 except ImportError:
@@ -107,7 +107,7 @@ st.markdown("---")
 # BULLETPROOF LOAD METHOD: Tries pickle, falls back to training live seamlessly!
 @st.cache_resource
 def load_saved_pipeline():
-    # Attempt 1: Load file if version matches
+    # Attempt 1: Load file if version matches perfectly
     if os.path.exists('resume_pipeline.pkl'):
         try:
             with open('resume_pipeline.pkl', 'rb') as f:
@@ -115,14 +115,31 @@ def load_saved_pipeline():
         except Exception:
             pass 
             
-    # Attempt 2: Auto-Train Live on Server using the repository CSV
+    # Attempt 2: Auto-Train Live on Server using the repository CSV file
     if os.path.exists('dataset (2).csv'):
         try:
             df = pd.read_csv('dataset (2).csv')
             
-            # NOTE: If your CSV columns have different names, change them here!
-            X = df['Resume_text'].apply(clean_text)
-            y = df['Category']
+            # --- SMART COLUMN MATCHING ---
+            text_col = None
+            for col in ['Resume_text', 'Resume', 'resume', 'resume_text', 'text', 'Text']:
+                if col in df.columns:
+                    text_col = col
+                    break
+            
+            cat_col = None
+            for col in ['Category', 'category', 'Label', 'label', 'class', 'Class']:
+                if col in df.columns:
+                    cat_col = col
+                    break
+
+            if text_col is None or cat_col is None:
+                text_col = df.columns[0]
+                cat_col = df.columns[1]
+            # ------------------------------
+            
+            X = df[text_col].apply(clean_text)
+            y = df[cat_col]
             
             live_pipeline = Pipeline([
                 ('vectorizer', TfidfVectorizer(stop_words='english', max_features=5000)),
