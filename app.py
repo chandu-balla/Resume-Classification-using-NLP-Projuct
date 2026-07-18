@@ -123,7 +123,7 @@ def extract_text_from_txt(txt_file):
 # ==========================================
 st.set_page_config(page_title="Resume classification using nlp", layout="wide")
 
-st.title("📄 Resume classification using nlp")
+st.title("📄 Resume classification using NLP")
 st.markdown("Drop a candidate profile below to predict job role, parse standalone skills, and harvest security forensic artifacts.")
 st.markdown("---")
 
