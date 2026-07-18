@@ -69,7 +69,7 @@ def extract_iocs(raw_text):
     return iocs
 
 # ==========================================
-# 4. ROBUST DOCUMENT PARSERS
+# 4. ROBUST MULTI-FORMAT DOCUMENT PARSERS
 # ==========================================
 def extract_text_from_pdf(pdf_file):
     if pdfplumber is None:
@@ -92,8 +92,21 @@ def extract_text_from_docx(docx_file):
         doc = docx.Document(docx_file)
         text = [para.text for para in doc.paragraphs]
         return "\n".join(text)
+    except KeyError:
+        return "Error reading DOCX: The uploaded file structure is invalid or corrupt. If this was renamed from another format, please open it in Word and explicitly use 'Save As' to create a genuine .docx file."
     except Exception as e:
         return f"Error reading DOCX: {str(e)}"
+
+def extract_text_from_txt(txt_file):
+    try:
+        return txt_file.read().decode("utf-8")
+    except UnicodeDecodeError:
+        try:
+            return txt_file.read().decode("latin-1")
+        except Exception as e:
+            return f"Error reading Text file: {str(e)}"
+    except Exception as e:
+        return f"Error reading Text file: {str(e)}"
 
 # ==========================================
 # 5. STREAMLIT INTERFACE SETUP
@@ -158,7 +171,7 @@ col1, col2 = st.columns([1, 1], gap="large")
 
 with col1:
     st.subheader("📤 Upload Document")
-    uploaded_file = st.file_uploader("Accepts PDF and DOCX formats", type=["pdf", "docx"])
+    uploaded_file = st.file_uploader("Accepts PDF, DOCX, and TXT formats", type=["pdf", "docx", "txt"])
 
 if uploaded_file is not None:
     with st.spinner("Processing document contents..."):
@@ -166,6 +179,8 @@ if uploaded_file is not None:
             raw_resume_text = extract_text_from_pdf(uploaded_file)
         elif uploaded_file.type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
             raw_resume_text = extract_text_from_docx(uploaded_file)
+        elif uploaded_file.type == "text/plain":
+            raw_resume_text = extract_text_from_txt(uploaded_file)
         else:
             st.error("Unsupported file format.")
             raw_resume_text = None
