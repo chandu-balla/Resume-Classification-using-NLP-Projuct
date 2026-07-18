@@ -93,7 +93,17 @@ def extract_text_from_docx(docx_file):
         text = [para.text for para in doc.paragraphs]
         return "\n".join(text)
     except KeyError:
-        return "Error reading DOCX: The uploaded file structure is invalid or corrupt. If this was renamed from another format, please open it in Word and explicitly use 'Save As' to create a genuine .docx file."
+        # --- AUTOMATIC FALLBACK TRICK ---
+        # If it's not a real docx structure, try reading it as raw text!
+        try:
+            docx_file.seek(0) # Reset file pointer to the beginning
+            return docx_file.read().decode("utf-8")
+        except UnicodeDecodeError:
+            try:
+                docx_file.seek(0)
+                return docx_file.read().decode("latin-1")
+            except Exception:
+                return "Error reading DOCX: The uploaded file structure is corrupt. Please open the document on your PC, click 'Save As' to make a genuine .docx file, and re-upload."
     except Exception as e:
         return f"Error reading DOCX: {str(e)}"
 
@@ -111,9 +121,9 @@ def extract_text_from_txt(txt_file):
 # ==========================================
 # 5. STREAMLIT INTERFACE SETUP
 # ==========================================
-st.set_page_config(page_title="AI Resume Intelligence Hub", layout="wide")
+st.set_page_config(page_title="Resume classification using nlp", layout="wide")
 
-st.title("📄 AI Resume Categorizer & Tech Intelligence Hub")
+st.title("📄 Resume classification using nlp")
 st.markdown("Drop a candidate profile below to predict job role, parse standalone skills, and harvest security forensic artifacts.")
 st.markdown("---")
 
