@@ -77,7 +77,6 @@ def extract_text_from_docx(docx_file):
 # ==========================================
 # 4. STREAMLIT CONFIGURATION (Mobile Optimized)
 # ==========================================
-# Changing layout to "centered" makes it fit beautifully on narrow smartphone screens
 st.set_page_config(page_title="AI Resume Intelligence Hub", layout="centered")
 
 st.title("📄 AI Resume Categorizer")
@@ -100,7 +99,6 @@ def load_ml_components():
 
 model, vectorizer = load_ml_components()
 
-# Simple vertical layout structure (Best practice for seamless mobile responsiveness)
 st.subheader("📤 Upload Document")
 uploaded_file = st.file_uploader("Accepts PDF and DOCX formats", type=["pdf", "docx"])
 
@@ -123,7 +121,7 @@ if uploaded_file is not None:
         
         # Checking loaded components safely
         if model is not None and vectorizer is not None:
-            # 1. Transform raw cleaned text into numbers using the exact loaded vectorizer 
+            # 1. Transform raw cleaned text into numbers using the loaded vectorizer 
             vectorized_input = vectorizer.transform([cleaned_resume_text])
             # 2. Make prediction using the model 
             prediction = model.predict(vectorized_input)
@@ -138,7 +136,7 @@ if uploaded_file is not None:
         else:
             st.info("No standardized keywords matched the predefined skills criteria matrix.")
 
-        # Collapsible text views are ideal on mobile to save screen space
+        # Collapsible text views save screen space on mobile devices
         with st.expander("📝 View Parsed Raw Text Snippet"):
             st.text_area("Parsed Content View (First 1500 chars)", raw_resume_text[:1500] + "\n...", height=200)
 
