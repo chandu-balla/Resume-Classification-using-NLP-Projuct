@@ -15,38 +15,37 @@ def clean_text(text):
     text = re.sub(r"\s+", " ", text)         # remove extra spaces
     return text.strip()
 
-print("Loading and preparing dataset...")
+print("Loading dataset...")
 df = pd.read_csv("dataset (2).csv")
 
-# Clean rows and text
+# Clean dataset
 df = df.dropna(subset=["text", "label"])
 df = df.drop_duplicates(subset=["text"])
 df["text"] = df["text"].apply(clean_text)
 
-# Remove categories with only 1 resume to allow splitting
+# Filter out categories with less than 2 resumes
 label_counts = df["label"].value_counts()
 valid_labels = label_counts[label_counts >= 2].index
 df = df[df["label"].isin(valid_labels)]
 
-# Split data
+# Split dataset
 X_train, X_test, y_train, y_test = train_test_split(
     df["text"], df["label"], test_size=0.2, random_state=42, stratify=df["label"]
 )
 
-# 2. CREATE A COMBINED PIPELINE
-# This binds the vectorizer and the model together into a single object!
+# 2. BIND VECTORIZER AND MODEL INTO A SINGLE PIPELINE
 resume_pipeline = Pipeline([
     ("tfidf", TfidfVectorizer(stop_words="english", max_features=15000, ngram_range=(1, 2))),
     ("model", LogisticRegression(max_iter=3000, class_weight="balanced"))
 ])
 
-print("Training combined model pipeline...")
+print("Training the unified model pipeline...")
 resume_pipeline.fit(X_train, y_train)
 
-# 3. SAVE THE ENTIRE PIPELINE AS A SINGLE FILE
+# 3. SAVE THE SINGLE COMBINED PIPELINE FILE
 with open("resume_pipeline.pkl", "wb") as f:
     pickle.dump(resume_pipeline, f)
 
-print("\n==============================================")
-print("SUCCESS: Saved combined 'resume_pipeline.pkl'!")
-print("==============================================")
+print("\n=======================================================")
+print("SUCCESS: 'resume_pipeline.pkl' created successfully!")
+print("=======================================================")
