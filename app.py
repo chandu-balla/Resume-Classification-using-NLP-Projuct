@@ -16,19 +16,16 @@ except ImportError:
     docx = None
 
 # ==========================================
-# 1. TEXT CLEANING FUNCTION
+# 1. FIXED TEXT CLEANING & SKILL EXTRACTION
 # ==========================================
 def clean_text(text):
     text = str(text).lower()
-    text = re.sub(r"http\S+", " ", text)  # remove urls
-    text = re.sub(r"\S+@\S+", " ", text)  # remove emails
+    text = re.sub(r"http\S+", " ", text)     # remove urls
+    text = re.sub(r"\S+@\S+", " ", text)     # remove emails
     text = re.sub(r"[^a-zA-Z ]", " ", text)  # keep only alphabets
-    text = re.sub(r"\s+", " ", text)  # remove extra spaces
+    text = re.sub(r"\s+", " ", text)         # remove extra spaces
     return text.strip()
 
-# ==========================================
-# 2. SKILLS EXTRACTOR CONFIGURATION
-# ==========================================
 SKILLS_LIST = [
     'Python', 'Java', 'C', 'C++', 'C#', 'JavaScript', 'PHP', 'R', 'HTML', 'CSS',
     'Bootstrap', 'React', 'Angular', 'Vue', 'Node.js', 'Express', 'SQL', 'MySQL',
@@ -43,12 +40,14 @@ def extract_skills(text):
     text_lower = text.lower()
     extracted = []
     for skill in SKILLS_LIST:
-        if skill.lower() in text_lower:
+        # \b word boundaries prevent matching 'c' or 'r' inside words like 'contact' or 'brown'
+        pattern = r'\b' + re.escape(skill.lower()) + r'\b'
+        if re.search(pattern, text_lower):
             extracted.append(skill)
     return sorted(list(set(extracted)))
 
 # ==========================================
-# 3. ROBUST DOCUMENT PARSERS
+# 2. DOCUMENT PARSERS
 # ==========================================
 def parse_file_content(uploaded_file):
     if uploaded_file.name.lower().endswith(".pdf"):
@@ -77,7 +76,7 @@ def parse_file_content(uploaded_file):
         return "Error: Unsupported file format."
 
 # ==========================================
-# 4. BACKUP DATASET LOADING ENGINE
+# 3. BACKUP IN-MEMORY TRAINING ENGINE
 # ==========================================
 @st.cache_resource
 def load_or_train_pipeline():
@@ -116,49 +115,51 @@ def load_or_train_pipeline():
     return None, "No pipeline file or dataset CSV discovered in current path."
 
 # ==========================================
-# 5. STREAMLIT CONFIGURATION (Mobile Friendly)
+# 4. STREAMLIT CONFIGURATION (Mobile Centered)
 # ==========================================
 st.set_page_config(page_title="AI Resume Intelligence Hub", layout="centered")
 
-st.title("📄 Resume  Classification Using NLP")
-st.markdown("Instantly predict job domains, parse technical skills, and review text for standalone or batch profiles.")
+st.title("💼 RoleRadar AI: Automated Resume Classification and Technical Skill Mapping Using NLP")
+st.markdown("Instantly classify independent profiles, extract matching skills, and run batch reports.")
 st.markdown("---")
 
 pipeline, pipeline_status = load_or_train_pipeline()
 
-# Navigation Selection bar
-app_mode = st.radio("Choose App Mode:", ["Single Resume Upload", "Batch Folder Processing"], horizontal=True)
+# Layout Mode Selection Switch
+app_mode = st.radio("🛠️ Select Analysis Mode:", ["👤 Single Scan", "🗂️ Batch Folder Processing"], horizontal=True)
 
 # ------------------------------------------
-# MODE A: SINGLE RESUME UPLOAD
+# MODE A: SINGLE RESUME SCAN
 # ------------------------------------------
-if app_mode == "Single Resume Upload":
-    st.subheader("📤 Upload Single Document")
-    uploaded_file = st.file_uploader("Accepts PDF and DOCX formats", type=["pdf", "docx"], key="single")
+if app_mode == "👤 Single Scan":
+    st.subheader("📤 Upload Document")
+    uploaded_file = st.file_uploader("Drop a PDF or DOCX format profile below", type=["pdf", "docx"], key="single")
 
     if uploaded_file is not None:
-        with st.spinner("Processing document contents..."):
+        with st.spinner("⚡ Processing document contents..."):
             raw_resume_text = parse_file_content(uploaded_file)
 
         if raw_resume_text and not raw_resume_text.startswith("Error"):
             cleaned_resume_text = clean_text(raw_resume_text)
             extracted_skills = extract_skills(raw_resume_text)
 
-            st.subheader("🎯 Classification Profile")
+            st.markdown("---")
+            st.subheader("🎯 Predicted Job Domain")
             if pipeline is not None:
                 prediction = pipeline.predict([cleaned_resume_text])
-                st.success(f"**Predicted Job Role:** {prediction[0].upper()}")
+                st.success(f"🤖 **Predicted Role:** {prediction[0].upper()}")
             else:
                 st.error(f"⚠️ Prediction Engine Offline: {pipeline_status}")
 
             st.subheader("🛠️ Professional Technical Skills")
             if extracted_skills:
+                # Displays clean modern tag strings
                 st.write(", ".join([f"`{skill}`" for skill in extracted_skills]))
             else:
-                st.info("No standardized keywords matched the predefined skills criteria matrix.")
+                st.info("ℹ️ No standardized system keywords identified inside this file context.")
 
-            with st.expander("📝 View Raw Text Snippet"):
-                st.text_area("Parsed Content View (First 1500 chars)", raw_resume_text[:1500] + "\n...", height=200)
+            with st.expander("📝 View Parsed Text Snippet"):
+                st.text_area("Content View (First 1500 characters)", raw_resume_text[:1500] + "\n...", height=200)
         elif raw_resume_text and raw_resume_text.startswith("Error"):
             st.error(raw_resume_text)
 
@@ -167,17 +168,15 @@ if app_mode == "Single Resume Upload":
 # ------------------------------------------
 else:
     st.subheader("📂 Batch Process Multiple Resumes")
-    st.markdown("Select and drop multiple resumes from your local folder simultaneously.")
+    st.markdown("Select and upload multiple files at once to generate an aggregate predictive report matrix.")
     
-    # file_uploader with accept_multiple_files=True allows folder parsing mimicry
-    uploaded_files = st.file_uploader("Upload all resumes together", type=["pdf", "docx"], accept_multiple_files=True, key="batch")
+    uploaded_files = st.file_uploader("Upload resumes together", type=["pdf", "docx"], accept_multiple_files=True, key="batch")
 
     if uploaded_files:
-        st.write(f"### Total Files Selected: {len(uploaded_files)}")
-        
+        st.write(f"### 📋 Total Files Queued: {len(uploaded_files)}")
         results = []
         
-        with st.spinner("Analyzing all documents in batch..."):
+        with st.spinner("⚙️ Analyzing files in parallel batch..."):
             for file in uploaded_files:
                 raw_text = parse_file_content(file)
                 
@@ -191,18 +190,17 @@ else:
                         pred = "OFFLINE"
                         
                     results.append({
-                        "File Name": file.name,
-                        "Predicted Job Role": pred,
-                        "Skills Found": ", ".join(skills) if skills else "None"
+                        "📄 File Name": file.name,
+                        "🎯 Predicted Job Role": pred,
+                        "🛠️ Skills Found": ", ".join(skills) if skills else "None"
                     })
                 else:
                     results.append({
-                        "File Name": file.name,
-                        "Predicted Job Role": "ERROR READING FILE",
-                        "Skills Found": "N/A"
+                        "📄 File Name": file.name,
+                        "🎯 Predicted Job Role": "ERROR READING CONTENT",
+                        "🛠️ Skills Found": "N/A"
                     })
         
-        # Display the aggregate summary matrix table view
         st.markdown("---")
         st.subheader("📊 Folder Analysis Matrix")
         df_results = pd.DataFrame(results)
@@ -216,4 +214,3 @@ else:
             file_name="resume_batch_predictions.csv",
             mime="text/csv"
         )
-        
