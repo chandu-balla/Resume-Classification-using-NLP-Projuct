@@ -1,8 +1,10 @@
 import streamlit as st
 import pandas as pd
-import pickle
-import os
 import re
+import pickle
+from sklearn.pipeline import Pipeline
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
 
 # Safely handle document parser imports
 try:
@@ -16,19 +18,17 @@ except ImportError:
     docx = None
 
 # ==========================================
-# 1. TEXT CLEANING FUNCTION (Matches Training)
+# 1. TEXT CLEANING FUNCTION
 # ==========================================
 def clean_text(text):
     text = str(text).lower()
-    text = re.sub(r"http\S+", " ", text)     # remove urls
+    text = re.sub(r"http\S+", " ", text)     # remove URLs
     text = re.sub(r"\S+@\S+", " ", text)     # remove emails
     text = re.sub(r"[^a-zA-Z ]", " ", text)  # keep only alphabets
     text = re.sub(r"\s+", " ", text)         # remove extra spaces
     return text.strip()
 
-# ==========================================
-# 2. SKILLS EXTRACTOR CONFIGURATION
-# ==========================================
+# Predefined Technical Skills Matrix
 SKILLS_LIST = [
     'Python', 'Java', 'C', 'C++', 'C#', 'JavaScript', 'PHP', 'R', 'HTML', 'CSS',
     'Bootstrap', 'React', 'Angular', 'Vue', 'Node.js', 'Express', 'SQL', 'MySQL',
@@ -41,104 +41,106 @@ SKILLS_LIST = [
 
 def extract_skills(text):
     text_lower = text.lower()
-    extracted = []
-    for skill in SKILLS_LIST:
-        if skill.lower() in text_lower:
-            extracted.append(skill)
+    extracted = [skill for skill in SKILLS_LIST if skill.lower() in text_lower]
     return sorted(list(set(extracted)))
 
-# ==========================================
-# 3. ROBUST DOCUMENT PARSERS
-# ==========================================
+# Document Text Parsers
 def extract_text_from_pdf(pdf_file):
-    if pdfplumber is None:
-        return "Error: pdfplumber package missing on server."
+    if pdfplumber is None: return "Error: pdfplumber package missing."
     text = ""
     try:
         with pdfplumber.open(pdf_file) as pdf:
             for page in pdf.pages:
                 page_text = page.extract_text()
-                if page_text:
-                    text += page_text + "\n"
-    except Exception as e:
-        return f"Error reading PDF: {str(e)}"
+                if page_text: text += page_text + "\n"
+    except Exception as e: return f"Error reading PDF: {str(e)}"
     return text
 
 def extract_text_from_docx(docx_file):
-    if docx is None:
-        return "Error: python-docx package missing on server."
+    if docx is None: return "Error: python-docx package missing."
     try:
         doc = docx.Document(docx_file)
-        text = [para.text for para in doc.paragraphs]
-        return "\n".join(text)
-    except Exception as e:
-        return f"Error reading DOCX: {str(e)}"
+        return "\n".join([para.text for para in doc.paragraphs])
+    except Exception as e: return f"Error reading DOCX: {str(e)}"
 
 # ==========================================
-# 4. STREAMLIT CONFIGURATION (Mobile Optimized)
+# 2. MOBILE PRESENTATION INTERFACE CONFIG
 # ==========================================
-st.set_page_config(page_title="AI Resume Intelligence Hub", layout="centered")
+st.set_page_config(page_title="AI Resume Hub", layout="centered")
 
-st.title("📄 AI Resume Categorizer")
-st.markdown("Upload any resume PDF or DOCX file to instantly analyze skills and predict the professional job role.")
+st.title("📄 Zero-Setup AI Resume Classifier")
+st.markdown("This application builds and updates dynamically from your dataset to prevent file-loading errors on mobile screens.")
 st.markdown("---")
 
-# Load separate model and vectorizer files saved from your training notebook
+# ==========================================
+# 3. ON-THE-FLY IN-MEMORY TRAINING ENGINE
+# ==========================================
 @st.cache_resource
-def load_ml_components():
-    if os.path.exists('model.pkl') and os.path.exists('vectorizer.pkl'):
-        try:
-            with open('model.pkl', 'rb') as f_model:
-                trained_model = pickle.load(f_model)
-            with open('vectorizer.pkl', 'rb') as f_vec:
-                vectorizer = pickle.load(f_vec)
-            return trained_model, vectorizer
-        except Exception:
-            return None, None
-    return None, None
+def train_and_cache_pipeline():
+    try:
+        # Read your training CSV dataset directly
+        df = pd.read_csv("dataset (2).csv")
+        df = df.dropna(subset=["text", "label"])
+        df = df.drop_duplicates(subset=["text"])
+        df["text"] = df["text"].apply(clean_text)
+        
+        # Filter sparse categories
+        label_counts = df["label"].value_counts()
+        valid_labels = label_counts[label_counts >= 2].index
+        df = df[df["label"].isin(valid_labels)]
+        
+        # Create and Train Model Pipeline immediately in computer RAM
+        pipeline = Pipeline([
+            ("tfidf", TfidfVectorizer(stop_words="english", max_features=15000, ngram_range=(1, 2))),
+            ("model", LogisticRegression(max_iter=3000, class_weight="balanced"))
+        ])
+        pipeline.fit(df["text"], df["label"])
+        return pipeline, "Success"
+    except Exception as e:
+        return None, str(e)
 
-model, vectorizer = load_ml_components()
+# Run the lightning training sequence automatically once at startup
+with st.spinner("Initializing AI Brain from 'dataset (2).csv'... Please hold..."):
+    pipeline, status_message = train_and_cache_pipeline()
 
+# ==========================================
+# 4. APP SCREEN PRESENTATION FLOW
+# ==========================================
 st.subheader("📤 Upload Document")
 uploaded_file = st.file_uploader("Accepts PDF and DOCX formats", type=["pdf", "docx"])
 
 if uploaded_file is not None:
-    with st.spinner("Processing document contents..."):
+    with st.spinner("Extracting content structure..."):
         if uploaded_file.type == "application/pdf":
-            raw_resume_text = extract_text_from_pdf(uploaded_file)
+            raw_text = extract_text_from_pdf(uploaded_file)
         elif uploaded_file.type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-            raw_resume_text = extract_text_from_docx(uploaded_file)
+            raw_text = extract_text_from_docx(uploaded_file)
         else:
             st.error("Unsupported file format.")
-            raw_resume_text = None
+            raw_text = None
 
-    if raw_resume_text and not raw_resume_text.startswith("Error"):
-        cleaned_resume_text = clean_text(raw_resume_text)
-        extracted_skills = extract_skills(raw_resume_text)
+    if raw_text and not raw_text.startswith("Error"):
+        cleaned_text = clean_text(raw_text)
+        extracted_skills = extract_skills(raw_text)
 
         st.markdown("---")
-        st.subheader("🎯 Classification Profile")
+        st.subheader("🎯 Predicted Job Profile")
         
-        # Checking loaded components safely
-        if model is not None and vectorizer is not None:
-            # 1. Transform raw cleaned text into numbers using the loaded vectorizer 
-            vectorized_input = vectorizer.transform([cleaned_resume_text])
-            # 2. Make prediction using the model 
-            prediction = model.predict(vectorized_input)
-            
-            st.success(f"**Predicted Job Role:** {prediction[0].upper()}")
+        if pipeline is not None:
+            # Predict straight using the active dynamically generated memory model
+            prediction = pipeline.predict([cleaned_text])
+            st.success(f"**Predicted Role:** {prediction[0].upper()}")
         else:
-            st.warning("⚠️ ML Pipeline Offline: 'model.pkl' or 'vectorizer.pkl' files are missing from this directory.")
+            st.error(f"⚠️ Dataset Error: Could not read 'dataset (2).csv'. Technical details: {status_message}")
 
-        st.subheader("🛠️ Professional Technical Skills")
+        st.subheader("🛠️ Extracted Technical Skills")
         if extracted_skills:
             st.write(", ".join([f"`{skill}`" for skill in extracted_skills]))
         else:
-            st.info("No standardized keywords matched the predefined skills criteria matrix.")
+            st.info("No matching structural technical keywords found.")
 
-        # Collapsible text views save screen space on mobile devices
-        with st.expander("📝 View Parsed Raw Text Snippet"):
-            st.text_area("Parsed Content View (First 1500 chars)", raw_resume_text[:1500] + "\n...", height=200)
+        with st.expander("📝 View Extracted Raw Text"):
+            st.text_area("Snippet (First 1500 characters)", raw_text[:1500] + "\n...", height=200)
 
-    elif raw_resume_text and raw_resume_text.startswith("Error"):
-        st.error(raw_resume_text)
+    elif raw_text and raw_text.startswith("Error"):
+        st.error(raw_text)
