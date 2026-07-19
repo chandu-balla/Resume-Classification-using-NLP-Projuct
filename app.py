@@ -47,7 +47,26 @@ def extract_skills(text):
     return sorted(list(set(extracted)))
 
 # ==========================================
-# 2. DOCUMENT PARSERS
+# 2. FORENSIC ARTIFACTS / LINKS EXTRACTOR
+# ==========================================
+IP_PATTERN = r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b'
+HASH_PATTERN = r'\b[a-fA-F0-9]{32}\b|\b[a-fA-F0-9]{40}\b|\b[a-fA-F0-9]{64}\b'
+DOMAIN_PATTERN = r'\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,6}\b'
+URL_PATTERN = r'https?://(?:[-\w.]|(?:%[\da-fA-F0-9]{2}))+'
+
+def extract_iocs(raw_text):
+    iocs = {
+        "IP Addresses": list(set(re.findall(IP_PATTERN, raw_text))),
+        "File Hashes": list(set(re.findall(HASH_PATTERN, raw_text))),
+        "Domains": list(set(re.findall(DOMAIN_PATTERN, raw_text.lower()))),
+        "URLs": list(set(re.findall(URL_PATTERN, raw_text.lower())))
+    }
+    # Filter out common email providers and job platforms from domain artifacts
+    iocs["Domains"] = [d for d in iocs["Domains"] if not d.endswith(('gmail.com', 'outlook.com', 'yahoo.com', 'hotmail.com', 'linkedin.com'))]
+    return iocs
+
+# ==========================================
+# 3. ROBUST DOCUMENT PARSERS
 # ==========================================
 def parse_file_content(uploaded_file):
     if uploaded_file.name.lower().endswith(".pdf"):
@@ -76,11 +95,11 @@ def parse_file_content(uploaded_file):
         return "Error: Unsupported file format."
 
 # ==========================================
-# 3. BACKUP IN-MEMORY TRAINING ENGINE
+# 4. BACKUP IN-MEMORY TRAINING ENGINE
 # ==========================================
 @st.cache_resource
 def load_or_train_pipeline():
-    # Attempt 1: Load pre-built pipeline
+    # Attempt 1: Load pre-built pipeline file
     if os.path.exists('resume_pipeline.pkl'):
         try:
             with open('resume_pipeline.pkl', 'rb') as f:
@@ -115,12 +134,12 @@ def load_or_train_pipeline():
     return None, "No pipeline file or dataset CSV discovered in current path."
 
 # ==========================================
-# 4. STREAMLIT CONFIGURATION (Mobile Centered)
+# 5. STREAMLIT CONFIGURATION
 # ==========================================
-st.set_page_config(page_title="AI Resume Intelligence Hub", layout="centered")
+st.set_page_config(page_title="RoleRadar AI Hub", layout="wide")
 
-st.title("💼 RoleRadar AI: Automated Resume Classification and Technical Skill Mapping Using NLP")
-st.markdown("Instantly classify independent profiles, extract matching skills, and run batch reports.")
+st.title("💼 RoleRadar AI: Resume Intelligence Hub")
+st.markdown("Instantly classify independent profiles, extract matching skills, and run batch folder reports.")
 st.markdown("---")
 
 pipeline, pipeline_status = load_or_train_pipeline()
@@ -132,8 +151,11 @@ app_mode = st.radio("🛠️ Select Analysis Mode:", ["👤 Single Scan", "🗂�
 # MODE A: SINGLE RESUME SCAN
 # ------------------------------------------
 if app_mode == "👤 Single Scan":
-    st.subheader("📤 Upload Document")
-    uploaded_file = st.file_uploader("Drop a PDF or DOCX format profile below", type=["pdf", "docx"], key="single")
+    col1, col2 = st.columns([1, 1], gap="large")
+    
+    with col1:
+        st.subheader("📤 Upload Document")
+        uploaded_file = st.file_uploader("Drop a PDF or DOCX format profile below", type=["pdf", "docx"], key="single")
 
     if uploaded_file is not None:
         with st.spinner("⚡ Processing document contents..."):
@@ -142,24 +164,38 @@ if app_mode == "👤 Single Scan":
         if raw_resume_text and not raw_resume_text.startswith("Error"):
             cleaned_resume_text = clean_text(raw_resume_text)
             extracted_skills = extract_skills(raw_resume_text)
+            found_artifacts = extract_iocs(raw_resume_text)
 
-            st.markdown("---")
-            st.subheader("🎯 Predicted Job Domain")
-            if pipeline is not None:
-                prediction = pipeline.predict([cleaned_resume_text])
-                st.success(f"🤖 **Predicted Role:** {prediction[0].upper()}")
-            else:
-                st.error(f"⚠️ Prediction Engine Offline: {pipeline_status}")
+            with col1:
+                st.subheader("🎯 Classification Profile")
+                if pipeline is not None:
+                    prediction = pipeline.predict([cleaned_resume_text])
+                    st.success(f"🤖 **Predicted Role:** {prediction[0].upper()}")
+                else:
+                    st.error(f"⚠️ Prediction Engine Offline: {pipeline_status}")
 
-            st.subheader("🛠️ Professional Technical Skills")
-            if extracted_skills:
-                # Displays clean modern tag strings
-                st.write(", ".join([f"`{skill}`" for skill in extracted_skills]))
-            else:
-                st.info("ℹ️ No standardized system keywords identified inside this file context.")
+                st.subheader("🛠️ Professional Technical Skills")
+                if extracted_skills:
+                    st.write(", ".join([f"`{skill}`" for skill in extracted_skills]))
+                else:
+                    st.info("ℹ️ No standardized keywords matched the predefined skills criteria matrix.")
 
-            with st.expander("📝 View Parsed Text Snippet"):
-                st.text_area("Content View (First 1500 characters)", raw_resume_text[:1500] + "\n...", height=200)
+                st.subheader("📝 Raw Text Snippet")
+                st.text_area("Content View (First 1500 characters)", raw_resume_text[:1500] + "\n...", height=250)
+
+            with col2:
+                st.subheader("🛡️ Extracted Links & Forensic IOCs")
+                st.caption("Identified structural tracking targets listed inside candidate projects or headers.")
+
+                has_data = False
+                for category, values in found_artifacts.items():
+                    if values:
+                        has_data = True
+                        st.success(f"🟢 {category} Found ({len(values)})")
+                        st.json(values)
+
+                if not has_data:
+                    st.info("Clear: No structural IP Addresses, File Hashes, or external URLs caught inside this profile.")
         elif raw_resume_text and raw_resume_text.startswith("Error"):
             st.error(raw_resume_text)
 
@@ -183,6 +219,11 @@ else:
                 if raw_text and not raw_text.startswith("Error"):
                     cleaned_text = clean_text(raw_text)
                     skills = extract_skills(raw_text)
+                    artifacts = extract_iocs(raw_text)
+                    
+                    # Combine found links/URLs into a printable string format for the table row
+                    all_urls = artifacts.get("URLs", [])
+                    urls_str = ", ".join(all_urls) if all_urls else "None"
                     
                     if pipeline is not None:
                         pred = pipeline.predict([cleaned_text])[0].upper()
@@ -192,13 +233,15 @@ else:
                     results.append({
                         "📄 File Name": file.name,
                         "🎯 Predicted Job Role": pred,
-                        "🛠️ Skills Found": ", ".join(skills) if skills else "None"
+                        "🛠️ Skills Found": ", ".join(skills) if skills else "None",
+                        "🔗 Extracted Links": urls_str
                     })
                 else:
                     results.append({
                         "📄 File Name": file.name,
                         "🎯 Predicted Job Role": "ERROR READING CONTENT",
-                        "🛠️ Skills Found": "N/A"
+                        "🛠️ Skills Found": "N/A",
+                        "🔗 Extracted Links": "N/A"
                     })
         
         st.markdown("---")
@@ -211,6 +254,6 @@ else:
         st.download_button(
             label="📥 Download Results CSV Report",
             data=csv_data,
-            file_name="resume_batch_predictions.csv",
+            file_name="roleradar_batch_report.csv",
             mime="text/csv"
         )
